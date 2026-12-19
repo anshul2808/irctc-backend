@@ -1,4 +1,5 @@
 const Redis = require("ioredis");
+const { redis } = require("../config/redis");
 const { config } = require(".");
 const logger = require("./logger");
 

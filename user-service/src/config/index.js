@@ -17,6 +17,19 @@ const config = {
   OTP_MAX_VERIFY_ATTEMPTS: Number(process.env.OTP_MAX_VERIFY_ATTEMPTS) || 5,
   OTP_HMAC_SECRET: process.env.OTP_HMAC_SECRET,
 
+  //jwt access secret kyes
+  JWT_ACCESS_SECRET:
+    process.env.JWT_ACCESS_SECRET ||
+    "1a2a17d43d292b6fd1e65d27c2299937e34a6b8892ca9c4d3278b82a5e119e1f09edd475ec",
+  JWT_REFRESH_SECRET:
+    process.env.JWT_REFRESH_SECRET ||
+    "6be0f652523204b14d5274f5ac24a383a31d9a460cff99e9993107",
+  ACCESS_TOKEN_EXP: process.env.ACCESS_TOKEN_EXP || "15m",
+  REFRESH_TOKEN_EXP: process.env.REFRESH_TOKEN_EXP || "7d",
+  ACCESS_TOKEN_EXP_SEC: Number(process.env.ACCESS_TOKEN_EXP_SEC || 900),
+  REFRESH_TOKEN_EXP_SEC: Number(process.env.REFRESH_TOKEN_EXP_SEC || 604800),
+  REDIS_USER_TTL: Number(process.env.REDIS_USER_TTL || 86400),
+
   // SendGrid
   SENDGRID_API_KEY: process.env.SENDGRID_API_KEY,
   SENDGRID_TEMPLATE_ID: process.env.SENDGRID_TEMPLATE_ID,

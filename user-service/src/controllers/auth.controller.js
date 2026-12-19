@@ -1,9 +1,9 @@
-const { BadRequestError } = require("../utils/error");
+const { BadRequestError, UnauthorizedError } = require("../utils/error");
 const asyncHandler = require("../utils/asyncHandler");
 const { config } = require("../config");
 const authService = require("../services/auth.service");
+const getDeviceFingerprint = require("../utils/devicefingerprint");
 
-// Read from validated config, not process.env directly.
 const isProd = config.IS_PROD;
 
 const cookieOptions = (maxAge) => ({
@@ -57,4 +57,70 @@ exports.verifyOTP = asyncHandler(async (req, res) => {
     message: "User Account created successfully",
     data: user,
   });
+});
+
+exports.login = asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+
+  if (!email || !password) {
+    throw new BadRequestError("Email and Password are required");
+  }
+
+  const deviceId = getDeviceFingerprint(req);
+
+  const { accessToken, refreshToken, loggedInUser } = await authService.login(
+    email,
+    password,
+    deviceId,
+  );
+
+  res.cookie(
+    "accessToken",
+    accessToken,
+    cookieOptions(config.ACCESS_TOKEN_EXP_SEC * 1000),
+  );
+
+  res
+    .cookie(
+      "refreshToken",
+      refreshToken,
+      cookieOptions(config.REFRESH_TOKEN_EXP_SEC * 1000),
+    )
+    .status(200)
+    .json({
+      success: true,
+      message: "Logged in Successfully",
+      loggedInUser,
+    });
+});
+
+exports.rotateRefreshToken = asyncHandler(async (req, res) => {
+  const refreshToken = req.cookies.refreshToken;
+
+  if (!refreshToken) {
+    throw new UnauthorizedError("Refresh token is missing", "LOGIN AGAIN");
+  }
+
+  const deviceId = getDeviceFingerprint(req);
+
+  const { newAccessToken, newRefreshToken } =
+    await authService.rotateRefreshToken(refreshToken, deviceId);
+
+  res.cookie(
+    "accessToken",
+    newAccessToken,
+    cookieOptions(config.ACCESS_TOKEN_EXP_SEC * 1000),
+  );
+
+  res
+    .cookie(
+      "refreshToken",
+      newRefreshToken,
+      cookieOptions(config.REFRESH_TOKEN_EXP_SEC * 1000),
+    )
+    .status(200)
+    .json({
+      success: true,
+      message: "Access and Refresh token reissued",
+    });
 });
