@@ -20,12 +20,13 @@ const app = express();
 // Middlewares
 app.use(helmet());
 app.use(corsMiddleware);
-app.use(cookieParser());
 app.use(express.json());
+app.use(cookieParser());
 app.use(reqLogger);
 app.use("/api/v1/auth", authRoutes);
 
 // Routes
+
 app.get("/", (req, res) => {
   res.send("Hello from User index.js of user-service");
 });
