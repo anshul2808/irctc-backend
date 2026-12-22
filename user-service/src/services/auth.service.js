@@ -4,7 +4,7 @@ const {
   ForbiddenError,
   ServiceUnavailableError,
 } = require("../utils/error");
-
+const notificationProducer = require("../kafka/producer/notification.producer");
 const { generateAndStoreOtp, verifyOtp } = require("../utils/otp");
 const { sendOtpEmail, sendVerificationEmail } = require("../utils/email");
 
@@ -68,7 +68,7 @@ const sendOTP = async (firstName, lastName, email, password) => {
 
   const { otp, otpSessionId } = await generateAndStoreOtp(meta);
 
-  await sendOtpEmail(email, otp);
+  await notificationProducer.sendOtpEmail(email, otp, config.OTP_TTL / 60);
   logger.info(`OTP email sent to: ${email}`);
 
   return { otpSessionId };
@@ -91,7 +91,7 @@ const verifyOTP = async (otp, otpSessionId) => {
     },
   });
 
-  await sendVerificationEmail(meta.email, meta.firstName);
+  await notificationProducer.sendWelcomeEmail(meta.email, meta.firstName);
   logger.info(`Verification email sent to: ${meta.email}`);
 
   return user;

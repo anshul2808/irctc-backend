@@ -37,10 +37,19 @@ const config = {
   SENDGRID_FROM_NAME: process.env.SENDGRID_FROM_NAME || "IRCTC",
 
   // Kafka
-  KAFKA_BROKER: process.env.KAFKA_BROKER || "localhost:9092",
+  // Kafka
+  KAFKA_BROKERS: process.env.KAFKA_BROKERS || "localhost:9093",
+  KAFKA_CLIENT_ID: process.env.KAFKA_CLIENT_ID || "user-service",
+  KAFKA_BROKER_LIST: (process.env.KAFKA_BROKERS || "localhost:9093")
+    .split(",")
+    .map((broker) => broker.trim())
+    .filter(Boolean),
 
   // CORS
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || "http://localhost:4000",
+  //GOOGLE CLIENT ID
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRETS,
 };
 
 module.exports = { config };

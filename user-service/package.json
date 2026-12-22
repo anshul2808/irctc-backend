@@ -26,6 +26,7 @@
     "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
+    "kafkajs": "^2.2.4",
     "logger": "^0.0.1",
     "pg": "^8.23.1",
     "redis": "^6.4.0"
