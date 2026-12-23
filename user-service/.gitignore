@@ -1,8 +1,10 @@
-node_modules/
+# Environment variables
 .env
 .env.*
 !.env.example
-dist/
-coverage/
-logs/
+
+# Dependencies
+node_modules/
+
+# Logs
 *.log
