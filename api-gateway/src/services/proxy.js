@@ -20,7 +20,7 @@ class CircuitBreaker {
     this.failureCount = 0;
     this.threshold = threshold;
     this.timeout = timeout;
-    this.state = "CLOSED"; // CLOSED, OPEN, HALF_OPEN
+    this.state = "CLOSED";
     this.nextAttempt = Date.now();
   }
 
@@ -31,7 +31,7 @@ class CircuitBreaker {
           `Service ${this.serviceName} is temporarily unavailable. Circuit breaker is OPEN.`,
         );
       }
-      // Try to close the circuit
+
       this.state = "HALF_OPEN";
       logger.info(`Circuit breaker HALF_OPEN for ${this.serviceName}`);
     }
@@ -48,6 +48,7 @@ class CircuitBreaker {
 
   onSuccess() {
     this.failureCount = 0;
+
     if (this.state === "HALF_OPEN") {
       this.state = "CLOSED";
       logger.info(`Circuit breaker CLOSED for ${this.serviceName}`);
@@ -56,9 +57,11 @@ class CircuitBreaker {
 
   onFailure() {
     this.failureCount++;
+
     if (this.failureCount >= this.threshold) {
       this.state = "OPEN";
       this.nextAttempt = Date.now() + this.timeout;
+
       logger.error(
         `Circuit breaker OPEN for ${this.serviceName}. Next attempt at ${new Date(this.nextAttempt).toISOString()}`,
       );
@@ -99,35 +102,28 @@ async function forwardRequest(
   circuitBreaker,
 ) {
   const url = `${serviceUrl}${path}`;
-  // http://localhost:4001/auth/login
+
   const requestConfig = {
     method,
     url,
     timeout: config.SERVICE_TIMEOUT_MS,
     headers: {
       ...headers,
-      // Remove host header to avoid conflicts
       host: undefined,
-      // Remove content-length to let axios recalculate
       "content-length": undefined,
     },
-    // Important: Don't validate status, let service response through
     validateStatus: () => true,
-    // Set max redirects
     maxRedirects: 5,
   };
 
-  // Add data based on method
   if (method !== "GET" && method !== "DELETE" && data) {
     requestConfig.data = data;
   }
 
-  // For GET and DELETE, add params if data exists
   if ((method === "GET" || method === "DELETE") && data) {
     requestConfig.params = data;
   }
 
-  // Never log the forwarded headers: they carry cookies and the Authorization token.
   logger.debug(`Forwarding ${method} ${url}`, {
     hasData: !!data,
     timeout: config.SERVICE_TIMEOUT_MS,
@@ -150,8 +146,8 @@ async function forwardRequest(
     logger.error(`Error forwarding to ${serviceUrl}:`, {
       message: err.message,
       code: err.code,
-      url: url,
-      method: method,
+      url,
+      method,
       timeout: config.SERVICE_TIMEOUT_MS,
     });
 
@@ -180,8 +176,8 @@ async function forwardRequest(
       };
     }
 
-    // Network error or service down--You would have seen this in video
     logger.error(`Network error while calling ${serviceUrl}`, { err });
+
     throw new ServiceUnavailableError(
       `Service temporarily unavailable: ${err.message}`,
     );
@@ -200,40 +196,50 @@ function createProxy(serviceName, serviceUrl) {
 
   return async (req, res, next) => {
     try {
-      // Extract path (remove /api prefix only)
-      // Gateway: /api/users/auth/login -> Service: /auth/login
-      // Gateway: /api/users/user/profile -> Service: /user/profile
+      // Gateway is mounted under /api.
+      // req.path does not include the /api prefix here.
       const pathParts = req.path.split("/").filter(Boolean);
-      // Remove 'users' (first part), keep the rest
-      // ['users', 'auth', 'login'] -> ['auth', 'login'] -> '/auth/login'
-      const servicePath = "/" + pathParts.slice(1).join("/");
+
+      // Remove the gateway service prefix.
+      // Example:
+      // /users/auth/send-otp -> /auth/send-otp
+      let servicePath = "/" + pathParts.slice(1).join("/");
+
+      // User Service mounts its authentication routes under /api/v1/auth.
+      // Example:
+      // /auth/send-otp -> /api/v1/auth/send-otp
+      if (serviceName === "userService") {
+        servicePath = "/api/v1" + servicePath;
+      }
+
+      // Preserve query parameters.
+      const queryString = req.url.includes("?")
+        ? req.url.substring(req.url.indexOf("?"))
+        : "";
 
       const result = await forwardRequest(
         serviceUrl,
-        servicePath +
-          (req.url.includes("?")
-            ? req.url.substring(req.url.indexOf("?"))
-            : ""),
+        servicePath + queryString,
         req.method,
         req.body,
         req.headers,
         circuitBreaker,
       );
 
-      // Forward response headers (except some)
+      // Forward response headers.
       const excludeHeaders = [
         "connection",
         "keep-alive",
         "transfer-encoding",
         "host",
       ];
+
       Object.keys(result.headers).forEach((key) => {
         if (!excludeHeaders.includes(key.toLowerCase())) {
           res.setHeader(key, result.headers[key]);
         }
       });
 
-      // Send response
       res.status(result.status).json(result.data);
     } catch (err) {
       next(err);

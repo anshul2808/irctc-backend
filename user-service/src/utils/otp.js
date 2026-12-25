@@ -42,9 +42,11 @@ async function generateAndStoreOtp(meta) {
   // 4. Hash OTP
   const hashedOtp = hmacFor(email, otp);
 
-  // 5. Store in Redis
-  await redis.set(
-    `otp:session:${otpSessionId}`,
+  // 5. Store OTP session in Redis
+  const sessionKey = `otp:session:${otpSessionId}`;
+
+  const result = await redis.set(
+    sessionKey,
     JSON.stringify({
       hashedOtp,
       meta,
@@ -54,7 +56,15 @@ async function generateAndStoreOtp(meta) {
     OTP_TTL,
   );
 
-  // 6. Return OTP and session ID
+  // 6. Debug Redis storage
+  console.log("OTP REDIS WRITE:", result);
+
+  const storedSession = await redis.get(sessionKey);
+
+  console.log("OTP SESSION STORED:", Boolean(storedSession));
+  console.log("OTP SESSION TTL:", await redis.ttl(sessionKey));
+
+  // 7. Return OTP and session ID
   return {
     otp,
     otpSessionId,
@@ -64,9 +74,14 @@ async function generateAndStoreOtp(meta) {
 // VERIFY OTP
 async function verifyOtp(otp, otpSessionId) {
   // 1. Retrieve OTP session
-  const rawData = await redis.get(`otp:session:${otpSessionId}`);
+  const sessionKey = `otp:session:${otpSessionId}`;
 
-  if (!rawData) return null;
+  const rawData = await redis.get(sessionKey);
+
+  if (!rawData) {
+    console.log("OTP SESSION NOT FOUND");
+    return null;
+  }
 
   // 2. Extract stored information
   const { hashedOtp: storedOtp, meta } = JSON.parse(rawData);
@@ -92,24 +107,24 @@ async function verifyOtp(otp, otpSessionId) {
   );
 
   if (isValid) {
-    // Delete OTP session and related counters
-    await redis.del(
-      `otp:session:${otpSessionId}`,
-      attemptsKey,
-      `otp:rate:${email}`,
-    );
+    // 6. Delete OTP session and related counters
+    await redis.del(sessionKey, attemptsKey, `otp:rate:${email}`);
+
+    console.log("OTP VERIFIED SUCCESSFULLY");
 
     return meta;
-  } else {
-    // Increment failed attempts
-    const newAttempts = await redis.incr(attemptsKey);
-
-    if (newAttempts === 1) {
-      await redis.expire(attemptsKey, OTP_TTL);
-    }
-
-    return null;
   }
+
+  // 7. Increment failed attempts
+  const newAttempts = await redis.incr(attemptsKey);
+
+  if (newAttempts === 1) {
+    await redis.expire(attemptsKey, OTP_TTL);
+  }
+
+  console.log("OTP VERIFICATION FAILED. ATTEMPTS:", newAttempts);
+
+  return null;
 }
 
 module.exports = {
