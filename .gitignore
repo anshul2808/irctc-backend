@@ -3,3 +3,7 @@
 !.env.example
 node_modules/
 admin-service.zip
+razorpay-test.html
+payment-service/.agents/
+payment-service/.claude/
+payment-service/.windsurf/

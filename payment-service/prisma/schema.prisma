@@ -1,0 +1,124 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider        = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PaymentOrderStatus {
+  CREATED
+  CAPTURED
+  FAILED
+  REFUND_INITIATED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum RefundStatus {
+  INITIATED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model PaymentOrder {
+  id               String             @id @default(uuid())
+  bookingId        String
+  userId           String
+  amount           Float
+  currency         String             @default("INR")
+  status           PaymentOrderStatus @default(CREATED)
+  idempotencyKey   String             @unique
+  gatewayProvider  String             @default("razorpay")
+  gatewayOrderId   String?            @unique
+  gatewayPaymentId String?            @unique
+  gatewaySignature String?
+  failureReason    String?
+  metadata         Json?
+  version          Int                @default(0)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  auditLogs PaymentAuditLog[]
+  refunds   Refund[]
+
+  @@index([bookingId])
+  @@index([userId])
+  @@index([status])
+  @@map("payment_orders")
+}
+
+model Refund {
+  id              String       @id @default(uuid())
+  paymentOrderId  String
+  amount          Float
+  reason          String?
+  status          RefundStatus @default(INITIATED)
+  idempotencyKey  String       @unique
+  gatewayRefundId String?      @unique
+  failureReason   String?
+  metadata        Json?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  paymentOrder PaymentOrder @relation(fields: [paymentOrderId], references: [id])
+
+  @@index([paymentOrderId])
+  @@index([status])
+  @@map("refunds")
+}
+
+model PaymentAuditLog {
+  id              String   @id @default(uuid())
+  paymentOrderId  String
+  action          String
+  gatewayResponse Json?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  paymentOrder PaymentOrder @relation(fields: [paymentOrderId], references: [id])
+
+  @@index([paymentOrderId])
+  @@index([action])
+  @@map("payment_audit_logs")
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(uuid())
+  eventKey    String   @unique
+  response    Json?
+  processedAt DateTime @default(now())
+
+  @@index([eventKey])
+  @@map("idempotency_records")
+}
+
+/// B1: transactional outbox.
+/// Events are written in the SAME transaction as the state change that produced
+/// them, so a Kafka outage can no longer leave the database correct while the
+/// rest of the system is permanently stale. A relay publishes these rows and
+/// stamps publishedAt. Delivery is at-least-once; every consumer is idempotent.
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  topic         String
+  eventKey      String
+  payload       Json
+  headers       Json?     // Kafka headers captured at enqueue (x-request-id), replayed by the relay
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  claimedAt     DateTime?
+  claimedBy     String?
+  lastError     String?
+  publishedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([publishedAt, nextAttemptAt])
+  @@index([createdAt])
+  @@map("outbox_events")
+}

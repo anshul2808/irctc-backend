@@ -64,4 +64,3 @@ if (!config.JWT_REFRESH_SECRET) {
 }
 
 module.exports = { config };
-npm;
